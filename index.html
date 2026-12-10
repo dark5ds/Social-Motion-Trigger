@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeekStorm - Social Motion Trigger PRO</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="brick-wall-container">
+        <script>
+            const container = document.querySelector('.brick-wall-container');
+            for (let i = 0; i < 30; i++) {
+                const row = document.createElement('div');
+                row.className = 'brick-row';
+                for (let j = 0; j < 25; j++) {
+                    const brick = document.createElement('div');
+                    brick.className = 'brick';
+                    row.appendChild(brick);
+                }
+                container.appendChild(row);
+            }
+        </script>
+        <div class="blue-lighting"></div>
+    </div>
+
+    <div class="main-wrapper">
+        <header>
+            <h1>GeekStorm Social Trigger</h1>
+            <p>Motion Graphics Engine (Time-Based)</p>
+        </header>
+
+        <div class="container">
+            <div class="preview-wrapper">
+                <canvas id="ltCanvas" width="1920" height="1080"></canvas>
+                <span class="badge-preview" id="resBadge">1920x1080 (Full HD)</span>
+            </div>
+
+            <div class="action-buttons">
+                <button type="button" class="btn-primary" id="recordVideoBtn">🎥 Gravar Vídeo (.webm)</button>
+                <button type="button" class="btn-outline" id="downloadPngBtn">🖼️ PNG Frame</button>
+            </div>
+
+            <div class="controls">
+                <!-- NOVO: Seleção de Tema/Programa -->
+                <div class="input-group">
+                    <label>Podcast / Programa (Tema)</label>
+                    <select id="podcastSelect">
+                        <option value="default">GeekStorm (Padrão)</option>
+                        <option value="gs_podcast">GS - o Podcast</option>
+                        <option value="fora_consola">Fora da Consola</option>
+                        <option value="ficha_tecnica">Ficha Técnica</option>
+                        <option value="ntsc">NTSC</option>
+                        <option value="discussio_dorayakis">Discussão e Dorayakis</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label>Handle (@ Rede Social)</label>
+                    <input type="text" id="socialHandle" value="@geekstorm.pt">
+                </div>
+
+                <div class="input-group full-width">
+                    <label>Resolução</label>
+                    <select id="resolution">
+                        <option value="1080">1080p (Full HD)</option>
+                        <option value="720">720p (HD)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="social-trigger-container">
+                <p class="label-title">Gatilhos de Animação (SVG Mode)</p>
+                <div class="social-buttons-grid">
+                    <button class="btn-social" data-type="youtube">YouTube</button>
+                    <button class="btn-social" data-type="spotify">Spotify</button>
+                    <button class="btn-social" data-type="site">Site</button>
+                    <button class="btn-social" data-type="instagram">Instagram</button>
+                    <button class="btn-social" data-type="patreon">Patreon</button>
+                    <button class="btn-social" data-type="discord">Discord</button>
+                </div>
+            </div>
+            
+            <p class="status-msg" id="statusMsg"></p>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
