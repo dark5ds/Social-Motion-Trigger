@@ -1,46 +1,62 @@
 /* =========================================================
-   GEEKSTORM SOCIAL TRIGGER - ENGINE (TIME-BASED)
+   GEEKSTORM SOCIAL TRIGGER PRO - ENGINE
    ========================================================= */
 
 const canvas = document.getElementById('ltCanvas');
 const ctx = canvas.getContext('2d', { alpha: true });
 const socialHandleInput = document.getElementById('socialHandle');
+const podcastSelect = document.getElementById('podcastSelect');
 const resolutionInput = document.getElementById('resolution');
 const resBadge = document.getElementById('resBadge');
 const recordVideoBtn = document.getElementById('recordVideoBtn');
 const downloadPngBtn = document.getElementById('downloadPngBtn');
 const statusMsg = document.getElementById('statusMsg');
 
-// Configurações de Cor (Padrão GeekStorm)
-let COLOR_BLUE = '#094069';
-let COLOR_YELLOW = '#faba09';
-let COLOR_WHITE = '#ffffff';
+// --- 1. CONFIGURAÇÕES DE TEMAS (ORIGINAL) ---
+const THEMES = {
+    default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
+    gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
+    fora_consola: { blue: '#000000', dark: '#094069', yellow: '#f3b509', white: '#faba09' },
+    ficha_tecnica: { blue: '#ffffff', dark: '#eeeeee', yellow: '#faba09', white: '#faba09' },
+    ntsc: { blue: '#00010b', dark: '#024101', yellow: '#aa9405', white: '#337032' },
+    discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19' }
+};
 
-// Estados da Animação
-let currentSocialType = null;
-let isAnimating = false;
-let socialAnimStartTime = 0;
-const SOCIAL_ANIM_DURATION = 6000; // 6 segundos (1s entrada, 4s espera, 1s saída)
+let currentColor = { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' };
 
-// Easing Functions
+// --- 2. GESTÃO DE ASSETS (SVG) ---
+const iconCache = {};
+const iconPaths = {
+    youtube: 'svg/youtube.svg',
+    spotify: 'svg/spotify.svg',
+    site: 'svg/site.svg',
+    instagram: 'svg/instagram.svg',
+    patreon: 'svg/patreon.svg',
+    discord: 'svg/discord.svg'
+};
+
+// Função para carregar SVG de forma assíncrona
+async function getIconImage(type) {
+    if (iconCache[type]) return iconCache[type];
+
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.src = iconPaths[type];
+        img.onload = () => {
+            iconCache[type] = img;
+            resolve(img);
+        };
+        img.onerror = () => {
+            console.warn(`Não foi possível carregar o SVG: ${iconPaths[type]}`);
+            resolve(null); // Retorna null se o ficheiro não existir
+        };
+    });
+}
+
+// --- 3. UTILITÁRIOS ---
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 const easeInCubic = (t) => t * t * t;
 
-function roundRect(ctx, x, y, width, height, radius) {
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + width - radius, y);
-    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-    ctx.lineTo(x + width, y + height - radius);
-    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-    ctx.lineTo(x + radius, y + height);
-    ctx.quadraticCurveTo(x, y + height, x + y, y + height - radius); // Correção de sintaxe para o roundRect original
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
-}
-
-// Simplificado para compatibilidade com a tua lógica de desenho
 function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -55,207 +71,156 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-function drawSocialIcon(ctx, type, x, y, size, color) {
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = size * 0.1;
-    
-    if (type === 'youtube') {
-        drawRoundedRect(ctx, x, y + size * 0.2, size, size * 0.6, size * 0.15);
-        ctx.fill();
-        ctx.fillStyle = COLOR_BLUE;
-        ctx.beginPath();
-        ctx.moveTo(x + size * 0.4, y + size * 0.35);
-        ctx.lineTo(x + size * 0.7, y + size * 0.5);
-        ctx.lineTo(x + size * 0.4, y + size * 0.65);
-        ctx.closePath();
-        ctx.fill();
-    } else if (type === 'instagram') {
-        ctx.strokeRect(x, y, size, size);
-        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2.5, 0, Math.PI*2); ctx.stroke();
-    } else {
-        ctx.font = `bold ${size}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(type.charAt(0).toUpperCase(), x + size/2, y + size/2);
-    }
-    ctx.restore();
-}
+// --- 4. MOTOR DE RENDERIZAÇÃO ---
 
-/**
- * MOTOR DE RENDERIZAÇÃO (TIME-BASED)
- * @param {number} elapsedMs Tempo decorrido
- * @param {number} scale Fator de escala do canvas
- */
-function renderSocialFrame(elapsedMs, scale) {
+let isAnimating = false;
+let socialAnimStartTime = 0;
+let currentSocialType = null;
+const SOCIAL_ANIM_DURATION = 6000;
+
+async function renderSocialFrame(elapsedMs, scale, iconImg) {
     const W = canvas.width;
     const H = canvas.height;
     const progress = elapsedMs / SOCIAL_ANIM_DURATION;
 
-    // --- 1. LÓGICA DE FASES (Timeline) ---
-    let entranceT = 0; // 0 a 1
-    let exitT = 1;     // 1 a 0
-    let isVisible = false;
+    // Timeline: 0-1s (Entrada), 1-5s (Espera), 5-6s (Saída)
+    let entranceT = 0, exitT = 1, isVisible = false;
 
-    if (progress <= 1/6) { // 0s - 1s (Entrada)
+    if (progress <= 1/6) {
         entranceT = easeOutCubic(progress * 6);
-        exitT = 1;
         isVisible = true;
-    } else if (progress >= 5/6) { // 5s - 6s (Saída)
+    } else if (progress >= 5/6) {
         entranceT = 1;
         exitT = easeInCubic(1 - (progress - 5/6) / (1/6));
         isVisible = true;
-    } else { // 1s - 5s (Espera)
-        entranceT = 1;
-        exitT = 1;
-        isVisible = true;
+    } else {
+        entranceT = 1; exitT = 1; isVisible = true;
     }
 
-    if (!isVisible) return;
+    if (!isVisible || (entranceT <= 0 && exitT >= 1)) return;
 
-    // --- 2. CÁLCULOS DE POSIÇÃO E DIMENSÕES ---
     const pillWidth = 550 * scale;
     const pillHeight = 80 * scale;
     const pillX = (W - pillWidth) / 2;
     const targetY = H - 120 * scale;
-    const startY = H; 
-    // Interpolação do Eixo Y: (Entrada + Saída)
+    const startY = H;
     const currentY = startY - (startY - targetY) * (1 - entranceT) * exitT;
 
-    // --- 3. STAGGERING (EFEITO CASCATA) ---
-    // O retângulo segue o progresso de entrada e saída
+    // Staggering
     const rectAlpha = entranceT * exitT;
-    
-    // O ícone tem um atraso (offset) de 0.3s em relação ao retângulo
     const iconAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.3) / 0.7)) * exitT;
-    
-    // O texto tem um atraso de 0.6s em relação ao ícone
     const textAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.6) / 0.7)) * exitT;
 
-    // --- 4. DESENHO ---
     ctx.save();
 
-    // A: Retângulo de Fundo
+    // A: Fundo
     ctx.save();
     ctx.globalAlpha = rectAlpha;
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 20 * scale;
-    ctx.fillStyle = COLOR_BLUE;
+    ctx.fillStyle = currentColor.blue;
     drawRoundedRect(ctx, pillX, currentY, pillWidth, pillHeight, 40 * scale);
     ctx.fill();
-    
-    // Detalhe de acento (Amarelo)
-    ctx.fillStyle = COLOR_YELLOW;
+    ctx.fillStyle = currentColor.yellow;
     drawRoundedRect(ctx, pillX + pillWidth - (15 * scale), currentY, 15 * scale, pillHeight, 40 * scale);
     ctx.fill();
     ctx.restore();
 
-    // B: Ícone Social
-    const iconSize = 40 * scale;
-    const iconX = pillX + 30 * scale;
-    const iconY = currentY + (pillHeight - iconSize) / 2;
-    ctx.save();
-    ctx.globalAlpha = iconAlpha;
-    drawSocialIcon(ctx, currentSocialType, iconX, iconY, iconSize, COLOR_YELLOW);
-    ctx.restore();
+    // B: Ícone SVG
+    if (iconImg) {
+        ctx.save();
+        ctx.globalAlpha = iconAlpha;
+        const iconSize = 40 * scale;
+        ctx.drawImage(iconImg, pillX + 30 * scale, currentY + (pillHeight - iconSize) / 2, iconSize, iconSize);
+        ctx.restore();
+    }
 
-    // C: Texto (Handle)
+    // C: Texto
     ctx.save();
     ctx.globalAlpha = textAlpha;
-    ctx.fillStyle = COLOR_WHITE;
+    ctx.fillStyle = currentColor.white;
     ctx.font = `bold ${32 * scale}px "Segoe UI", sans-serif`;
     ctx.textBaseline = 'middle';
-    const textX = iconX + iconSize + 20 * scale;
-    ctx.fillText(socialHandleInput.value, textX, currentY + pillHeight / 2);
+    ctx.fillText(socialHandleInput.value, pillX + 90 * scale, currentY + pillHeight / 2);
     ctx.restore();
 
     ctx.restore();
 }
 
-// --- MOTOR DE CONTROLO ---
+// --- 5. CONTROLO PRINCIPAL ---
 
-function triggerAnimation(type) {
+async function triggerAnimation(type) {
     if (isAnimating) return;
-    
+
     currentSocialType = type;
     isAnimating = true;
     socialAnimStartTime = performance.now();
     
+    const iconImg = await getIconImage(type);
+    
     playAnimBtn.disabled = true;
     recordVideoBtn.disabled = true;
 
-    function frameLoop(now) {
+    function loop(now) {
         const elapsed = now - socialAnimStartTime;
         const progress = elapsed / SOCIAL_ANIM_DURATION;
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        renderSocialFrame(elapsed, canvas.width / 1920);
+        renderSocialFrame(elapsed, canvas.width / 1920, iconImg);
 
         if (progress < 1) {
-            requestAnimationFrame(frameLoop);
+            requestAnimationFrame(loop);
         } else {
             isAnimating = false;
             currentSocialType = null;
             playAnimBtn.disabled = false;
             recordVideoBtn.disabled = false;
-            // Limpa o canvas ao terminar
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
     }
-    requestAnimationFrame(frameLoop);
+    requestAnimationFrame(loop);
 }
 
-// --- EVENT LISTENERS ---
+// --- 6. EVENT LISTENERS ---
+
+function updateTheme() {
+    const theme = THEMES[podcastSelect.value];
+    currentColor = theme;
+}
+
+podcastSelect.addEventListener('change', updateTheme);
+resolutionInput.addEventListener('change', () => {
+    const res = resolutionInput.value;
+    canvas.width = res === '1080' ? 1920 : 1280;
+    canvas.height = res === '1080' ? 1080 : 720;
+    resBadge.textContent = res === '1080' ? '1920x1080 (Full HD)' : '1280x720 (HD)';
+});
 
 document.querySelectorAll('.btn-social').forEach(btn => {
-    btn.addEventListener('click', () => {
-        triggerAnimation(btn.dataset.type);
-    });
+    btn.addEventListener('click', () => triggerAnimation(btn.dataset.type));
 });
 
-resolutionInput.addEventListener('change', () => {
-    if (resolutionInput.value === '1080') { 
-        canvas.width = 1920; canvas.height = 1080; resBadge.textContent = '1920x1080 (Full HD)'; 
-    } else { 
-        canvas.width = 1280; canvas.height = 720; resBadge.textContent = '1280x720 (HD)'; 
-    }
-});
-
-// Exportação de Vídeo
 recordVideoBtn.addEventListener('click', () => {
     if (isAnimating) return;
-    // Para gravar, precisamos de disparar a animação e capturar
-    triggerAnimation(currentSocialType || 'youtube'); // Força início se não estiver
-    
+    triggerAnimation(currentSocialType || 'youtube'); // Fallback
     const stream = canvas.captureStream(60);
     const chunks = [];
     const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
-
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = 'GeekStorm_Social.webm'; a.click();
-        statusMsg.textContent = 'Vídeo descarregado!';
-        statusMsg.style.display = 'block';
-        setTimeout(() => statusMsg.style.display = 'none', 3000);
     };
-
     recorder.start();
-    // O recorder deve parar quando a animação terminar
     setTimeout(() => recorder.stop(), SOCIAL_ANIM_DURATION + 500);
 });
 
 downloadPngBtn.addEventListener('click', () => {
-    const link = document.createElement('a');
-    link.download = 'GeekStorm_Frame.png';
-    link.href = canvas.toDataURL();
-    link.click();
+    const a = document.createElement('a');
+    a.download = 'GeekStorm_Frame.png';
+    a.href = canvas.toDataURL();
+    a.click();
 });
 
-// Inicialização
-window.onload = () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-};
+// Init
+updateTheme();
