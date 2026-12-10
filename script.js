@@ -1,7 +1,8 @@
 /* =========================================================
-   GEEKSTORM SOCIAL TRIGGER PRO - VERSION: RECTANGULAR ACCENT
+   GEEKSTORM SOCIAL TRIGGER PRO - FINAL MASTER VERSION
    ========================================================= */
 
+// 1. ELEMENTOS DO DOM
 const canvas = document.getElementById('ltCanvas');
 const ctx = canvas.getContext('2d', { alpha: true });
 const socialHandleInput = document.getElementById('socialHandle');
@@ -11,7 +12,7 @@ const resBadge = document.getElementById('resBadge');
 const recordVideoBtn = document.getElementById('recordVideoBtn');
 const downloadPngBtn = document.getElementById('downloadPngBtn');
 
-// --- 1. CONFIGURAÇÕES DE TEMAS ---
+// 2. CONFIGURAÇÕES DE TEMAS (Manteve a tua lógica)
 const THEMES = {
     default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
     gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
@@ -21,6 +22,7 @@ const THEMES = {
     discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19' }
 };
 
+// Mapeamento de textos para cada botão
 const socialTextMap = {
     'youtube': '@GeekStormPT',
     'spotify': 'Geekstorm',
@@ -32,7 +34,14 @@ const socialTextMap = {
 
 let currentColor = { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' };
 
-// --- 2. GESTÃO DE ASSETS (SVG) ---
+// 3. ESTADOS DA ANIMAÇÃO
+let isAnimating = false;
+let socialAnimStartTime = 0;
+let currentSocialType = null;
+let currentSocialText = "";
+const SOCIAL_ANIM_DURATION = 6000;
+
+// 4. GESTÃO DE ASSETS (SVG + TINTING)
 const iconCache = {};
 const iconPaths = {
     youtube: 'svg/youtube.svg',
@@ -42,6 +51,10 @@ const iconPaths = {
     patreon: 'svg/patreon.svg',
     discord: 'svg/discord.svg'
 };
+
+// Canvas temporário para tingir o SVG
+const tintCanvas = document.createElement('canvas');
+const tintCtx = tintCanvas.getContext('2d');
 
 async function getIconImage(type) {
     if (iconCache[type]) return iconCache[type];
@@ -53,7 +66,21 @@ async function getIconImage(type) {
     });
 }
 
-// --- 3. UTILITÁRIOS ---
+// A função mágica que pinta o SVG com a cor do tema
+function drawTaintedIcon(targetCtx, img, x, y, size, color) {
+    if (!img) return;
+    tintCanvas.width = size;
+    tintCanvas.height = size;
+    tintCtx.clearRect(0, 0, size, size);
+    tintCtx.drawImage(img, 0, 0, size, size);
+    tintCtx.globalCompositeOperation = 'source-in';
+    tintCtx.fillStyle = color;
+    tintCtx.fillRect(0, 0, size, size);
+    tintCtx.globalCompositeOperation = 'source-over';
+    targetCtx.drawImage(tintCanvas, x, y, size, size);
+}
+
+// 5. UTILITÁRIOS DE DESENHO
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 const easeInCubic = (t) => t * t * t;
 
@@ -71,19 +98,13 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-// --- 4. MOTOR DE RENDERIZAÇÃO ---
-
-let isAnimating = false;
-let socialAnimStartTime = 0;
-let currentSocialType = null;
-const SOCIAL_ANIM_DURATION = 6000; 
-
+// 6. MOTOR DE RENDERIZAÇÃO (TIME-BASED)
 function renderSocialFrame(elapsedMs, scale, iconImg) {
     const W = canvas.width;
     const H = canvas.height;
     const progress = elapsedMs / SOCIAL_ANIM_DURATION;
 
-    // Timeline
+    // Lógica de fases (Entrada, Espera, Saída)
     let entranceT = 1, exitT = 1;
     if (progress <= 1/6) {
         entranceT = easeOutCubic(progress * 6);
@@ -95,7 +116,7 @@ function renderSocialFrame(elapsedMs, scale, iconImg) {
     if (progress <= 1/6) Y_factor = entranceT;
     else if (progress >= 5/6) Y_factor = exitT;
 
-    // Dimensiones
+    // Coordenadas baseadas na resolução
     const pillWidth = 600 * scale;
     const pillHeight = 80 * scale;
     const pillX = (W - pillWidth) / 2;
@@ -109,7 +130,7 @@ function renderSocialFrame(elapsedMs, scale, iconImg) {
 
     ctx.save();
 
-    // 1. Barra de Fundo (Principal)
+    // A: Fundo da Barra
     ctx.save();
     ctx.globalAlpha = rectAlpha;
     ctx.shadowColor = 'rgba(0,0,0,0.4)';
@@ -118,30 +139,28 @@ function renderSocialFrame(elapsedMs, scale, iconImg) {
     drawRoundedRect(ctx, pillX, currentY, pillWidth, pillHeight, 40 * scale);
     ctx.fill();
     
-    // --- ALTERAÇÃO AQUI: ACENTO RETANGULAR (BORDAS VIVAS) ---
+    // Detalhe de Acento (Retângulo Vertical no fim)
     ctx.fillStyle = currentColor.yellow;
-    // Desenha um retângulo reto no final da barra
     ctx.fillRect(pillX + pillWidth - (12 * scale), currentY, 12 * scale, pillHeight);
     ctx.restore();
 
-    // 2. Ícone SVG
+    // B: Ícone SVG (Tingido com a cor do tema)
     if (iconImg) {
         ctx.save();
         ctx.globalAlpha = iconAlpha;
         const iconSize = 40 * scale;
-        ctx.drawImage(iconImg, pillX + 30 * scale, currentY + (pillHeight - iconSize) / 2, iconSize, iconSize);
+        // Usamos a cor amarela do tema para o ícone para ficar profissional
+        drawTaintedIcon(ctx, iconImg, pillX + 30 * scale, currentY + (pillHeight - iconSize) / 2, iconSize, currentColor.yellow);
         ctx.restore();
     }
 
-    // 3. Texto Centralizado
+    // C: Texto Centralizado (Cálculo Dinâmico)
     ctx.save();
     ctx.globalAlpha = textAlpha;
     ctx.fillStyle = currentColor.white;
     ctx.font = `bold ${32 * scale}px "Segoe UI", sans-serif`;
     ctx.textBaseline = 'middle';
     const textWidth = ctx.measureText(currentSocialText).width;
-    
-    // Cálculo de centralização considerando ícone + espaço
     const iconSize = 40 * scale;
     const spacing = 20 * scale;
     const totalContentWidth = iconSize + spacing + textWidth;
@@ -153,12 +172,13 @@ function renderSocialFrame(elapsedMs, scale, iconImg) {
     ctx.restore();
 }
 
-// --- 5. CONTROLO PRINCIPAL ---
+// 7. FUNÇÕES DE CONTROLO
 
 async function triggerAnimation(type) {
     if (isAnimating) return;
 
     currentSocialType = type;
+    // Se não houver texto no mapa, usa o do input
     currentSocialText = socialTextMap[type] || socialHandleInput.value;
     isAnimating = true;
     socialAnimStartTime = performance.now();
@@ -186,13 +206,12 @@ async function triggerAnimation(type) {
     requestAnimationFrame(loop);
 }
 
-// --- 6. EVENT LISTENERS ---
-
 function updateTheme() {
     const theme = THEMES[podcastSelect.value];
     currentColor = theme;
 }
 
+// 8. EVENT LISTENERS
 podcastSelect.addEventListener('change', updateTheme);
 
 resolutionInput.addEventListener('change', () => {
@@ -233,5 +252,7 @@ downloadPngBtn.addEventListener('click', () => {
     a.click();
 });
 
+// Início
 updateTheme();
+
 
