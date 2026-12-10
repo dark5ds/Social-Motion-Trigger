@@ -1,5 +1,5 @@
 /* =========================================================
-   GEEKSTORM SOCIAL TRIGGER PRO - ENGINE
+   GEEKSTORM SOCIAL TRIGGER PRO - VERSION: RECTANGULAR ACCENT
    ========================================================= */
 
 const canvas = document.getElementById('ltCanvas');
@@ -10,9 +10,8 @@ const resolutionInput = document.getElementById('resolution');
 const resBadge = document.getElementById('resBadge');
 const recordVideoBtn = document.getElementById('recordVideoBtn');
 const downloadPngBtn = document.getElementById('downloadPngBtn');
-const statusMsg = document.getElementById('statusMsg');
 
-// --- 1. CONFIGURAÇÕES DE TEMAS (ORIGINAL) ---
+// --- 1. CONFIGURAÇÕES DE TEMAS ---
 const THEMES = {
     default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
     gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' },
@@ -20,6 +19,15 @@ const THEMES = {
     ficha_tecnica: { blue: '#ffffff', dark: '#eeeeee', yellow: '#faba09', white: '#faba09' },
     ntsc: { blue: '#00010b', dark: '#024101', yellow: '#aa9405', white: '#337032' },
     discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19' }
+};
+
+const socialTextMap = {
+    'youtube': '@GeekStormPT',
+    'spotify': 'Geekstorm',
+    'site': 'podcast.geekstorm.pt',
+    'instagram': 'geekstorm_pt',
+    'patreon': 'GeekStorm',
+    'discord': 'GeekStorm'
 };
 
 let currentColor = { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff' };
@@ -35,21 +43,13 @@ const iconPaths = {
     discord: 'svg/discord.svg'
 };
 
-// Função para carregar SVG de forma assíncrona
 async function getIconImage(type) {
     if (iconCache[type]) return iconCache[type];
-
     return new Promise((resolve) => {
         const img = new Image();
         img.src = iconPaths[type];
-        img.onload = () => {
-            iconCache[type] = img;
-            resolve(img);
-        };
-        img.onerror = () => {
-            console.warn(`Não foi possível carregar o SVG: ${iconPaths[type]}`);
-            resolve(null); // Retorna null se o ficheiro não existir
-        };
+        img.onload = () => { iconCache[type] = img; resolve(img); };
+        img.onerror = () => { console.warn(`SVG não encontrado: ${iconPaths[type]}`); resolve(null); };
     });
 }
 
@@ -76,55 +76,55 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 let isAnimating = false;
 let socialAnimStartTime = 0;
 let currentSocialType = null;
-const SOCIAL_ANIM_DURATION = 6000;
+const SOCIAL_ANIM_DURATION = 6000; 
 
-async function renderSocialFrame(elapsedMs, scale, iconImg) {
+function renderSocialFrame(elapsedMs, scale, iconImg) {
     const W = canvas.width;
     const H = canvas.height;
     const progress = elapsedMs / SOCIAL_ANIM_DURATION;
 
-    // Timeline: 0-1s (Entrada), 1-5s (Espera), 5-6s (Saída)
-    let entranceT = 0, exitT = 1, isVisible = false;
-
+    // Timeline
+    let entranceT = 1, exitT = 1;
     if (progress <= 1/6) {
         entranceT = easeOutCubic(progress * 6);
-        isVisible = true;
     } else if (progress >= 5/6) {
-        entranceT = 1;
         exitT = easeInCubic(1 - (progress - 5/6) / (1/6));
-        isVisible = true;
-    } else {
-        entranceT = 1; exitT = 1; isVisible = true;
     }
 
-    if (!isVisible || (entranceT <= 0 && exitT >= 1)) return;
+    let Y_factor = 1;
+    if (progress <= 1/6) Y_factor = entranceT;
+    else if (progress >= 5/6) Y_factor = exitT;
 
-    const pillWidth = 550 * scale;
+    // Dimensiones
+    const pillWidth = 600 * scale;
     const pillHeight = 80 * scale;
     const pillX = (W - pillWidth) / 2;
     const targetY = H - 120 * scale;
-    const startY = H;
-    const currentY = startY - (startY - targetY) * (1 - entranceT) * exitT;
+    const startY = H; 
+    const currentY = targetY + (startY - targetY) * (1 - Y_factor);
 
-    // Staggering
-    const rectAlpha = entranceT * exitT;
-    const iconAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.3) / 0.7)) * exitT;
-    const textAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.6) / 0.7)) * exitT;
+    const rectAlpha = Y_factor; 
+    const iconAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.3) / 0.7)) * Y_factor;
+    const textAlpha = Math.max(0, Math.min(1, (progress * 6 - 0.6) / 0.7)) * Y_factor;
 
     ctx.save();
 
-    // A: Fundo
+    // 1. Barra de Fundo (Principal)
     ctx.save();
     ctx.globalAlpha = rectAlpha;
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 20 * scale;
     ctx.fillStyle = currentColor.blue;
     drawRoundedRect(ctx, pillX, currentY, pillWidth, pillHeight, 40 * scale);
     ctx.fill();
+    
+    // --- ALTERAÇÃO AQUI: ACENTO RETANGULAR (BORDAS VIVAS) ---
     ctx.fillStyle = currentColor.yellow;
-    drawRoundedRect(ctx, pillX + pillWidth - (15 * scale), currentY, 15 * scale, pillHeight, 40 * scale);
-    ctx.fill();
+    // Desenha um retângulo reto no final da barra
+    ctx.fillRect(pillX + pillWidth - (12 * scale), currentY, 12 * scale, pillHeight);
     ctx.restore();
 
-    // B: Ícone SVG
+    // 2. Ícone SVG
     if (iconImg) {
         ctx.save();
         ctx.globalAlpha = iconAlpha;
@@ -133,13 +133,21 @@ async function renderSocialFrame(elapsedMs, scale, iconImg) {
         ctx.restore();
     }
 
-    // C: Texto
+    // 3. Texto Centralizado
     ctx.save();
     ctx.globalAlpha = textAlpha;
     ctx.fillStyle = currentColor.white;
     ctx.font = `bold ${32 * scale}px "Segoe UI", sans-serif`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(socialHandleInput.value, pillX + 90 * scale, currentY + pillHeight / 2);
+    const textWidth = ctx.measureText(currentSocialText).width;
+    
+    // Cálculo de centralização considerando ícone + espaço
+    const iconSize = 40 * scale;
+    const spacing = 20 * scale;
+    const totalContentWidth = iconSize + spacing + textWidth;
+    const startXForContent = (pillX + pillWidth / 2) - (totalContentWidth / 2);
+
+    ctx.fillText(currentSocialText, startXForContent + iconSize + spacing, currentY + pillHeight / 2);
     ctx.restore();
 
     ctx.restore();
@@ -151,13 +159,13 @@ async function triggerAnimation(type) {
     if (isAnimating) return;
 
     currentSocialType = type;
+    currentSocialText = socialTextMap[type] || socialHandleInput.value;
     isAnimating = true;
     socialAnimStartTime = performance.now();
     
+    if (recordVideoBtn) recordVideoBtn.disabled = true;
+
     const iconImg = await getIconImage(type);
-    
-    playAnimBtn.disabled = true;
-    recordVideoBtn.disabled = true;
 
     function loop(now) {
         const elapsed = now - socialAnimStartTime;
@@ -171,8 +179,7 @@ async function triggerAnimation(type) {
         } else {
             isAnimating = false;
             currentSocialType = null;
-            playAnimBtn.disabled = false;
-            recordVideoBtn.disabled = false;
+            if (recordVideoBtn) recordVideoBtn.disabled = false;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
     }
@@ -187,6 +194,7 @@ function updateTheme() {
 }
 
 podcastSelect.addEventListener('change', updateTheme);
+
 resolutionInput.addEventListener('change', () => {
     const res = resolutionInput.value;
     canvas.width = res === '1080' ? 1920 : 1280;
@@ -200,10 +208,12 @@ document.querySelectorAll('.btn-social').forEach(btn => {
 
 recordVideoBtn.addEventListener('click', () => {
     if (isAnimating) return;
-    triggerAnimation(currentSocialType || 'youtube'); // Fallback
+    triggerAnimation(currentSocialType || 'youtube');
+
     const stream = canvas.captureStream(60);
     const chunks = [];
     const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
@@ -211,6 +221,7 @@ recordVideoBtn.addEventListener('click', () => {
         const a = document.createElement('a');
         a.href = url; a.download = 'GeekStorm_Social.webm'; a.click();
     };
+
     recorder.start();
     setTimeout(() => recorder.stop(), SOCIAL_ANIM_DURATION + 500);
 });
@@ -222,5 +233,5 @@ downloadPngBtn.addEventListener('click', () => {
     a.click();
 });
 
-// Init
 updateTheme();
+
