@@ -26,7 +26,7 @@ const THEMES = {
 const socialTextMap = {
     'youtube': '@GeekStormPT',
     'spotify': 'Geekstorm',
-    'site': 'podcast.geekstorm.pt',
+    'site': 'www.geekstorm.pt',
     'instagram': 'geekstorm_pt',
     'patreon': 'GeekStorm',
     'discord': 'GeekStorm'
